@@ -205,16 +205,27 @@ func BenchmarkDecodeScalarSliceReused(b *testing.B) {
 
 var scalarSliceSink *[]string
 
+// Each full Event decode starts with a zero value in the same storage.
+// IDList.UnmarshalJSON appends, so reusing the contents grows Parents.
+func checkEventParents(b *testing.B, parents IDList) {
+	b.StopTimer()
+	if got := len(parents.items); got != 2 {
+		b.Fatalf("decoded %d parents, want 2", got)
+	}
+}
+
 func BenchmarkDecodeEvent_ZJSON_Copy(b *testing.B) {
 	_, data := benchEvent(b)
 	var e Event
 	b.ReportAllocs()
 	b.ResetTimer()
 	for range b.N {
+		e = Event{}
 		if err := e.UnmarshalZJSON(data); err != nil {
 			b.Fatal(err)
 		}
 	}
+	checkEventParents(b, e.Parents)
 	eventSink = &e
 }
 
@@ -224,10 +235,12 @@ func BenchmarkDecodeEvent_ZJSON_Borrow(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for range b.N {
+		e = Event{}
 		if err := e.UnmarshalZJSONBorrow(data); err != nil {
 			b.Fatal(err)
 		}
 	}
+	checkEventParents(b, e.Parents)
 	eventSink = &e
 }
 
@@ -238,10 +251,12 @@ func BenchmarkDecodeEvent_ZJSON_PooledCopy(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for range b.N {
+		e = Event{}
 		if err := d.Decode(data, &e); err != nil {
 			b.Fatal(err)
 		}
 	}
+	checkEventParents(b, e.Parents)
 	eventSink = &e
 }
 
@@ -252,10 +267,12 @@ func BenchmarkDecodeEvent_ZJSON_PooledBorrow(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for range b.N {
+		e = Event{}
 		if err := d.DecodeBorrow(data, &e); err != nil {
 			b.Fatal(err)
 		}
 	}
+	checkEventParents(b, e.Parents)
 	eventSink = &e
 }
 
@@ -334,10 +351,12 @@ func BenchmarkDecodeEvent_Easyjson(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for range b.N {
+		e = EventEJ{}
 		if err := easyjson.Unmarshal(data, &e); err != nil {
 			b.Fatal(err)
 		}
 	}
+	checkEventParents(b, e.Parents)
 	ejSink = &e
 }
 
@@ -345,15 +364,17 @@ func BenchmarkDecodeEvent_Easyjson(b *testing.B) {
 // decode baseline.
 func BenchmarkDecodeEvent_Stdlib(b *testing.B) {
 	_, data := benchEvent(b)
+	var e Event
 	b.ReportAllocs()
 	b.ResetTimer()
 	for range b.N {
-		var e Event
+		e = Event{}
 		if err := json.Unmarshal(data, &e); err != nil {
 			b.Fatal(err)
 		}
-		eventSink = &e
 	}
+	checkEventParents(b, e.Parents)
+	eventSink = &e
 }
 
 // --- Ordered fast path vs keyed fallback, on identical bytes ---
